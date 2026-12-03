@@ -2,6 +2,7 @@
 import asyncio
 import json
 import time
+import random
 from datetime import datetime, timezone
 from pathlib import Path
 import aiohttp
@@ -95,35 +96,22 @@ async def secretWordRedemption(eventData):
         f"{user} whisper me (Robot_Ape) your secret word"
     )
 
+async def chatHistoryRedemption(requestedBy, requestedFor):
+    requestedUser = requestedFor
+    if requestedUser.lower().strip() == 'me':
+        requestedUser = requestedBy
 
-# Database (JSON file persistence)
+    requestedUser = requestedUser.lower().strip()
+    if requestedUser[0] == '@':
+        requestedUser = requestedUser[1:]
 
-# class DB:
+    user_chat = await messageHandler.get_user_history(requestedUser)
+    if not len(user_chat):
+        await sendChatMessage(f'{requestedUser} has no chat history to display')
 
-#     def __init__(self, filename="secret_words.json"):
-#         self.filename = Path(filename)
-
-#     def get(self, key):
-#         if not self.filename.exists():
-#             return None
-
-#         with open(self.filename, "r") as file:
-#             data = json.load(file)
-
-#         return data.get(key)
-
-#     def set(self, key, value):
-#         data = {}
-
-#         if self.filename.exists():
-#             with open(self.filename, "r") as file:
-#                 data = json.load(file)
-
-#         data[key] = value
-
-#         with open(self.filename, "w") as file:
-#             json.dump(data, file, indent=4)
-
+    else:
+        random_message = user_chat[random.randint(0, len(user_chat) - 1)]
+        await sendChatMessage(f'@{random_message['twitch_username']} - "{random_message['message']}" on {random_message['timestamp'].strftime('%Y-%m-%d %H:%M:%S')}')
 
 # Secret word handler
 
@@ -179,8 +167,8 @@ class SecretWordHandler:
         )
 
     async def chatMessage(self, message, user):
-        if message.startswith('!secretword'):
-            return await self.secret_word_command(user)
+        # if message.startswith('!secretword'):
+        #     return await self.secret_word_command(user)
 
         for word_obj in self.secretWordData:
             if word_obj['word'] in message: # If a secret word is found
@@ -193,6 +181,58 @@ class SecretWordHandler:
     async def secret_word_command(self, user):
         intro = 'Robot_Ape is waiting for you to whisper a secret word' if db.get_awaiting_flag(user) else 'Use the channel points reward to set secret words in this chat'
         await sendChatMessage(f'{intro}. There are currently {len(self.secretWordData)} secret words hidden in the chat now, and {len([word for word in self.secretWordData if word['setBy'] == user])} were set by you. You have found {db.get_words_found(user)} secret words so far.')
+
+
+
+class MessageHandler:
+
+    def __init__(self):
+        return
+
+    async def command_handler(self, message, user):
+        if message.startswith('!secretword'):
+            await secretWordHandler.secret_word_command(user)
+
+        if message.startswith('!history'):
+            args = message.split(' ')
+            args.pop(0)
+            requested_user = args[0] if len(args) else user
+            history_list = await self.get_user_history(requested_user)
+            proper_name = history_list[0]['twitch_username'] if len(history_list) else requested_user
+
+            await sendChatMessage(f'{proper_name} has {len(history_list)} messages recorded in this chat. Use the channel point reward to see a random message of theirs.')
+
+        return
+
+    async def handle_message(self, message, user):
+        if message.startswith('!'):
+            await self.command_handler(message, user)
+            return True
+
+        elif message.lower().startswith('@robot_ape'):
+            random_message = await self.get_random_message()
+            await sendChatMessage(f'@{user} {random_message['message']}')
+            return True
+
+        else:
+            await self.store_message(message, user)
+            return False
+
+    async def store_message(self, message, user):
+        timestamp = datetime.now()
+        db.store_chat_message(user, message, timestamp)
+        return
+
+    async def get_random_message(self):
+        history = db.get_chat_history()
+        random_message = history[random.randint(0, len(history)-1)]
+        return random_message
+
+    async def get_user_history(self, user):
+        history = db.get_chat_history()
+
+        user_history = [h for h in history if h['twitch_username'].lower() == user.lower()]
+        return user_history
 
 
 # Event handlers
@@ -210,6 +250,10 @@ async def streamerSubEventHandler(eventData, subscriptionType):
 
         elif rewardName == "Set a secret word":
             await secretWordHandler.secretWordRedemption(redeemedUser)
+
+        elif rewardName == 'Chat history':
+            await chatHistoryRedemption(redeemedUser, userInput)
+
 
 
 async def botSubEventHandler(eventData, subscriptionType):
@@ -229,13 +273,18 @@ async def botSubEventHandler(eventData, subscriptionType):
         if from_user == "Robot_Ape":
             return
 
-        await secretWordHandler.chatMessage(message, from_user)
+        
+        isCommand = await messageHandler.handle_message(message, from_user)
+        if not isCommand: 
+            await secretWordHandler.chatMessage(message, from_user)
 
 
 # Initialize objects
 
 db = DB()
 secretWordHandler = SecretWordHandler()
+messageHandler = MessageHandler()
+
 
 
 # Main

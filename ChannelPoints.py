@@ -83,6 +83,9 @@ class ChannelPoints():
                     elif r['title'] == 'Spam a message 10 times in chat':
                         self.rewards['spam'] = r
 
+                    elif r['title'] == 'Chat history':
+                        self.rewards['history'] = r
+
     async def get_redemptions(self, reward_id, status="UNFULFILLED"):
 
         headers = {
@@ -178,10 +181,11 @@ def dprint(d):
 
 async def main():
     cp = ChannelPoints()
-    await cp.get_custom_rewards()
+    # await cp.get_custom_rewards()
     # await cp.create_reward('Set a secret word', 100, 'If someone in chat says your secret word the bot will alert them. After redeeming, whisper Robot_Ape your word.')
     # await cp.create_reward('Spam a message 10 times in chat', 1000, '')
-    await cp.get_winnable_points('AmericanApe')
+    # await cp.create_reward('Chat history', 50, 'Robot_Ape will say a random message that was said by a user of your choice in the past. If you want your own chat history, just type "me".')
+    # await cp.get_winnable_points('AmericanApe')
     # dprint(cp.rewards)
     # return
 

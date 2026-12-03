@@ -1,6 +1,7 @@
 from os import getenv
 from pymongo import MongoClient
 import json
+import re
 from datetime import datetime
 from dotenv import load_dotenv
 
@@ -74,6 +75,22 @@ class DB:
             upsert=True
         )
         print(result)
+
+
+    def store_chat_message(self, twitch_username, message, timestamp):
+        result = self.collection.update_one(
+            {},
+            {
+                '$push': {
+                    'chatHistory': {'twitch_username': twitch_username, 'message': message, 'timestamp': timestamp}
+                }
+            }
+        )
+        return True
+
+    def get_chat_history(self):
+        history = self.collection.find_one()['chatHistory']
+        return history
 
 
 if __name__ == '__main__':
