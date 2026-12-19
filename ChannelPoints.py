@@ -153,21 +153,26 @@ class ChannelPoints():
 
         user_total = 0
         global_total = 0
+        ape_total = 0
 
         for custom_reward in self.rewards:
             id = self.rewards[custom_reward]['id']
             all_redemptions = await self.get_redemptions(id)
-            user_redemptions = [r for r in all_redemptions if r['user_name'] == user_name]
+            user_redemptions = [r for r in all_redemptions if r['user_name'].lower() == user_name.lower()]
+            ape_redemptions = [r for r in all_redemptions if r['user_name'].lower() == 'americanape'.lower()]
             for r in all_redemptions:
                 global_total += int(r['reward']['cost'])
             for r in user_redemptions:
                 user_total += int(r['reward']['cost'])
+            for r in ape_redemptions:
+                ape_total += int(r['reward']['cost'])
             # dprint(user_redemptions)
 
         print('user total: ', user_total)
+        print('ape total: ', ape_total)
         print('global total: ', global_total)
 
-        return {'user': user_total, 'global': global_total}
+        return {'user': user_total, 'global': global_total - ape_total}
 
 
 
@@ -181,6 +186,9 @@ def dprint(d):
 
 async def main():
     cp = ChannelPoints()
+    await cp.get_custom_rewards()
+    points = await cp.get_winnable_points('tonistorms')
+    print(points)
     # await cp.get_custom_rewards()
     # await cp.create_reward('Set a secret word', 100, 'If someone in chat says your secret word the bot will alert them. After redeeming, whisper Robot_Ape your word.')
     # await cp.create_reward('Spam a message 10 times in chat', 1000, '')

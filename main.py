@@ -10,6 +10,7 @@ from os import getenv
 from dotenv import load_dotenv
 from WS import TwitchWS
 from DB import DB
+from ChannelPoints import ChannelPoints
 
 load_dotenv()
 
@@ -111,7 +112,7 @@ async def chatHistoryRedemption(requestedBy, requestedFor):
 
     else:
         random_message = user_chat[random.randint(0, len(user_chat) - 1)]
-        await sendChatMessage(f'@{random_message['twitch_username']} - "{random_message['message']}" on {random_message['timestamp'].strftime('%Y-%m-%d %H:%M:%S')}')
+        await sendChatMessage(f'" {random_message['message']} " - {random_message['twitch_username']} on {random_message['timestamp'].strftime('%Y-%m-%d %H:%M:%S')}')
 
 # Secret word handler
 
@@ -171,7 +172,7 @@ class SecretWordHandler:
         #     return await self.secret_word_command(user)
 
         for word_obj in self.secretWordData:
-            if word_obj['word'] in message: # If a secret word is found
+            if word_obj['word'] in message and word_obj['setBy'].lower() != user.lower(): # If a secret word is found
                 db.increment_words_found(user) # User count goes up
                 await sendChatMessage(f'{user} found a secret word: "{word_obj['word']}" set by {word_obj['setBy']} on {word_obj['timestamp'].strftime('%Y-%m-%d %H:%M:%S')}. They have found {db.get_words_found(user)} secret words in this channel.')
                 db.delete_secret_word(word_obj['word']) # Remove word from list
@@ -196,11 +197,13 @@ class MessageHandler:
         if message.startswith('!history'):
             args = message.split(' ')
             args.pop(0)
+            print(args)
             requested_user = args[0] if len(args) else user
-            history_list = await self.get_user_history(requested_user)
-            proper_name = history_list[0]['twitch_username'] if len(history_list) else requested_user
+            history_list = await self.get_chat_history()
+            user_history = [h for h in history_list if h['twitch_username'].lower() == requested_user.lower()]
+            proper_name = user_history[0]['twitch_username'] if len(user_history) else requested_user
 
-            await sendChatMessage(f'{proper_name} has {len(history_list)} messages recorded in this chat. Use the channel point reward to see a random message of theirs.')
+            await sendChatMessage(f'{proper_name} has {len(user_history)} messages recorded in this chat ({len(history_list)} messages total). Use the channel point reward to see a random message of theirs.')
 
         return
 
@@ -228,11 +231,11 @@ class MessageHandler:
         random_message = history[random.randint(0, len(history)-1)]
         return random_message
 
-    async def get_user_history(self, user):
+    async def get_chat_history(self):
         history = db.get_chat_history()
-
-        user_history = [h for h in history if h['twitch_username'].lower() == user.lower()]
-        return user_history
+        return history
+        # user_history = [h for h in history if h['twitch_username'].lower() == user.lower()]
+        # return user_history
 
 
 # Event handlers
@@ -284,6 +287,7 @@ async def botSubEventHandler(eventData, subscriptionType):
 db = DB()
 secretWordHandler = SecretWordHandler()
 messageHandler = MessageHandler()
+channelPoints = ChannelPoints()
 
 
 
@@ -313,7 +317,8 @@ async def main():
 
         await asyncio.gather(
             streamerWS.connect(),
-            botWS.connect()
+            botWS.connect(),
+            #channelPoints.get_custom_rewards()
         )
 
 
